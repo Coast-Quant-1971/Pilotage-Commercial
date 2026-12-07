@@ -18,3 +18,5 @@ Si le projet web existe déjà, renseigner son identifiant de script dans le fic
 Dans **Objectifs de ventes**, le bouton **Modifier les objectifs** ouvre les quatre séries mensuelles. Le HTML fournit les valeurs initiales. L’application privée sauvegarde ensuite les valeurs dans les propriétés du projet Apps Script. Le réalisé reste celui du dernier export Dynamics intégré.
 
 Pour activer l’enregistrement sur le lien existant, mettez à jour `Code.gs` et le manifeste dans le projet qui sert ce lien. Dans **Gérer les déploiements**, modifiez le déploiement existant et sélectionnez une nouvelle version. Conservez **Exécuter en tant que moi** et **Moi uniquement**, puis autorisez l’accès demandé.
+
+La vue **Configuration** permet aussi de créer des comptes et d'affecter les conseillers. **Tous comptes** reste le total global. Les conseillers sont identifiés par la clé dérivée de leur nom dans les exports actuels. Sans affectation explicite, le filtre AC conserve les sélections historiques distinctes pour les ventes et les actes. La table de référence Excel reste une photographie indépendante des rattachements modifiés.
