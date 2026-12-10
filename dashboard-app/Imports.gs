@@ -5,6 +5,7 @@ const PREPARATION_DYNAMICS = '_Préparation Dynamics';
 const PUBLICATION_DYNAMICS = '_Lot Dynamics publié';
 const HEURES_DYNAMICS = [8, 10, 12, 14, 16, 18, 20];
 const VUES_DYNAMICS = ['brutes', 'actees', 'rdv'];
+const EXPORTS_DYNAMICS = [...VUES_DYNAMICS, 'rendezvous'];
 
 function installerImportsDynamics() {
   controlerImportDynamics();
@@ -33,27 +34,28 @@ function dateExportDynamics_(texte) {
     stamp: date + 'T' + h + ':' + m + ':' + s, secondes: heures * 3600 + Number(m) * 60 + Number(s)};
 }
 
-function choisirLotDynamics_(fichiers, apres) {
+function choisirLotDynamics_(fichiers, apres, reprendre = false) {
   const groupes = new Map();
   for (const fichier of fichiers) {
     const nom = fichier.name;
     const type = /^Ventes Brutes\b/i.test(nom) ? 'brutes'
-      : /^Ventes Actées\b/i.test(nom) ? 'actees' : /^CDV\s*&\s*RDV\b/i.test(nom) ? 'rdv' : null;
+      : /^Ventes Actées\b/i.test(nom) ? 'actees' : /^CDV\s*&\s*RDV\b/i.test(nom) ? 'rdv'
+      : /^Dashboard\s*-\s*Tous les rendez-vous\b/i.test(nom) ? 'rendezvous' : null;
     const date = dateExportDynamics_(nom);
-    if (!type || !date || !date.date.startsWith('2026-') || date.cle <= apres) continue;
-    if (!groupes.has(date.cle)) groupes.set(date.cle, {brutes:[], actees:[], rdv:[]});
+    if (!type || !date || !date.date.startsWith('2026-') || (date.cle < apres || (date.cle === apres && !reprendre))) continue;
+    if (!groupes.has(date.cle)) groupes.set(date.cle, Object.fromEntries(EXPORTS_DYNAMICS.map(type=>[type,[]])));
     groupes.get(date.cle)[type].push({...date, fichier});
   }
   for (const cle of [...groupes.keys()].sort().reverse()) {
     const groupe = groupes.get(cle);
-    // Chaque tentative est identifiée par l’ordre des trois exports : Brutes, Actées, RDV.
-    const suite = VUES_DYNAMICS.flatMap(type => groupe[type].map(item => ({...item,type})))
+    // L’ordre sépare les tentatives successives dans un même créneau.
+    const suite = EXPORTS_DYNAMICS.flatMap(type => groupe[type].map(item => ({...item,type})))
       .sort((a,b) => a.stamp.localeCompare(b.stamp));
-    for (let i=suite.length-3;i>=0;i--) {
-      const trio=suite.slice(i,i+3);
-      if (trio.every((item,j)=>item.type===VUES_DYNAMICS[j]) &&
-          trio[2].secondes-trio[0].secondes<=15*60) {
-        return {cle, date:trio[0].date, fichiers:Object.fromEntries(trio.map(item=>[item.type,item]))};
+    for (let i=suite.length-EXPORTS_DYNAMICS.length;i>=0;i--) {
+      const lot=suite.slice(i,i+EXPORTS_DYNAMICS.length);
+      if (lot.every((item,j)=>item.type===EXPORTS_DYNAMICS[j]) &&
+          lot.at(-1).secondes-lot[0].secondes<=15*60) {
+        return {cle, date:lot[0].date, fichiers:Object.fromEntries(lot.map(item=>[item.type,item]))};
       }
     }
   }
@@ -74,17 +76,18 @@ function traiterLotDynamics_(publier) {
       const f=fs.next();
       fichiers.push({id:f.getId(),name:f.getName()});
     }
-    const lot=choisirLotDynamics_(fichiers,deja);
+    const lot=choisirLotDynamics_(fichiers,deja,Boolean(actuel && !actuel.volumes?.rendezvous));
     if (!lot) {
       console.log('Aucun nouveau lot Dynamics complet.');
       return {etat:'Aucun nouveau lot complet', dernier:actuel?.cle ?? fiche};
     }
-    const tables=Object.fromEntries(VUES_DYNAMICS.map(type=>[type,lireExportDynamics_(lot.fichiers[type].fichier,type,lot.date)]));
+    const tables=Object.fromEntries(EXPORTS_DYNAMICS.map(type=>[type,lireExportDynamics_(lot.fichiers[type].fichier,type,lot.date)]));
+    const enrichies = enrichirProvenancesDynamics_(tables.rdv,tables.rendezvous);
     const html=lireHtmlDynamics_();
     const lotWeb=construireLotWebDynamics_(html,lot,tables);
     verifierOngletsDynamics_(classeur, destinationsDynamics_(tables));
-    const volumes=Object.fromEntries(VUES_DYNAMICS.map(type=>[type,tables[type].length]));
-    const resultat={etat:publier?'Publié':'Contrôlé',lot:lot.cle,volumes};
+    const volumes=Object.fromEntries(EXPORTS_DYNAMICS.map(type=>[type,tables[type].length]));
+    const resultat={etat:publier?'Publié':'Contrôlé',lot:lot.cle,volumes,provenancesRapprochees:enrichies};
     if (publier) publierLotDynamics_(classeur,{...lotWeb,volumes},tables);
     console.log(JSON.stringify(resultat));
     return resultat;
@@ -111,6 +114,15 @@ function lireExportDynamics_(fichier,type,dateLot) {
       }
       return index;
     };
+    if (type === 'rendezvous') {
+      const champs = ['(Ne pas modifier) Rendez-vous','Contact','Vendeur','Type RDV','Heure de début',
+        'Provenance (Cycle de vente) (Cycle de vente)'].map(nom=>champ(nom));
+      const rendezvous = lignes.slice(1).filter(row=>row[champs[0]]).map(row=>champs.map(index=>row[index]));
+      if (!rendezvous.length || new Set(rendezvous.map(row=>row[0])).size !== rendezvous.length) {
+        throw new Error('Export Tous les rendez-vous vide ou identifiants dupliqués.');
+      }
+      return rendezvous;
+    }
     const reseau='Type de réseau (Agence vendeur) (Agence)';
     const dateFin=Date.parse(dateLot+'T00:00:00Z')/86400000+25569;
     const debut=Date.UTC(Number(dateLot.slice(0,4)),0,1)/86400000+25569;
@@ -153,6 +165,39 @@ function lireExportDynamics_(fichier,type,dateLot) {
     try { Drive.Files.update({trashed:true},temp.id); }
     catch (error) { console.warn('Conversion temporaire non supprimée : '+error.message); }
   }
+}
+
+function cleRendezVousDynamics_(contact,vendeur,type,date) {
+  if (!contact || !vendeur || !Number.isFinite(date) || !/^r[012]$/.test(type)) return '';
+  const normaliser = valeur=>String(valeur).normalize('NFKC').trim().toLowerCase().replace(/\s+/gu,' ');
+  // La conversion XLSX peut introduire une fraction de milliseconde.
+  return JSON.stringify([contact,normaliser(vendeur),type,Math.round(date*86400)]);
+}
+
+function enrichirProvenancesDynamics_(opportunites,rendezvous) {
+  const sources = new Map();
+  for (const [,contact,vendeur,type,date,provenance] of rendezvous) {
+    const etape = String(type ?? '').toLowerCase().replace(/\s+/gu,'');
+    const cle = cleRendezVousDynamics_(cleConseillerDynamics_(contact),vendeur,etape,date);
+    if (!cle) continue;
+    sources.set(cle,sources.has(cle) ? null : String(provenance ?? '').trim());
+  }
+  const occurrences = new Map();
+  const cles = opportunites.map(row=>[4,5,6].map((col,i)=>{
+    const cle = cleRendezVousDynamics_(row[11],row[2],'r'+i,row[col]);
+    if (cle) occurrences.set(cle,(occurrences.get(cle) ?? 0)+1);
+    return cle;
+  }));
+  let enrichies = 0;
+  for (const [i,row] of opportunites.entries()) {
+    if (row[10]) continue;
+    const valeurs = new Set(cles[i].filter(cle=>occurrences.get(cle)===1).map(cle=>sources.get(cle)).filter(Boolean));
+    if (valeurs.size === 1) {
+      row[10] = valeurs.values().next().value;
+      enrichies++;
+    }
+  }
+  return enrichies;
 }
 
 function cleConseillerDynamics_(nom) {
