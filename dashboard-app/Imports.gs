@@ -76,7 +76,7 @@ function traiterLotDynamics_(publier) {
       const f=fs.next();
       fichiers.push({id:f.getId(),name:f.getName()});
     }
-    const lot=choisirLotDynamics_(fichiers,deja,Boolean(actuel && !actuel.volumes?.rendezvous));
+    const lot=choisirLotDynamics_(fichiers,deja,Boolean(actuel && !actuel.lieuxRdvInclus));
     if (!lot) {
       console.log('Aucun nouveau lot Dynamics complet.');
       return {etat:'Aucun nouveau lot complet', dernier:actuel?.cle ?? fiche};
@@ -88,7 +88,7 @@ function traiterLotDynamics_(publier) {
     verifierOngletsDynamics_(classeur, destinationsDynamics_(tables));
     const volumes=Object.fromEntries(EXPORTS_DYNAMICS.map(type=>[type,tables[type].length]));
     const resultat={etat:publier?'Publié':'Contrôlé',lot:lot.cle,volumes,provenancesRapprochees:enrichies};
-    if (publier) publierLotDynamics_(classeur,{...lotWeb,volumes},tables);
+    if (publier) publierLotDynamics_(classeur,{...lotWeb,volumes,lieuxRdvInclus:true},tables);
     console.log(JSON.stringify(resultat));
     return resultat;
   } finally { verrou.releaseLock(); }
@@ -116,7 +116,7 @@ function lireExportDynamics_(fichier,type,dateLot) {
     };
     if (type === 'rendezvous') {
       const champs = ['(Ne pas modifier) Rendez-vous','Contact','Vendeur','Type RDV','Heure de début',
-        'Provenance (Cycle de vente) (Cycle de vente)'].map(nom=>champ(nom));
+        'Provenance (Cycle de vente) (Cycle de vente)','Lieu du RDV'].map(nom=>champ(nom));
       const rendezvous = lignes.slice(1).filter(row=>row[champs[0]]).map(row=>champs.map(index=>row[index]));
       if (!rendezvous.length || new Set(rendezvous.map(row=>row[0])).size !== rendezvous.length) {
         throw new Error('Export Tous les rendez-vous vide ou identifiants dupliqués.');
@@ -176,11 +176,11 @@ function cleRendezVousDynamics_(contact,vendeur,type,date) {
 
 function enrichirProvenancesDynamics_(opportunites,rendezvous) {
   const sources = new Map();
-  for (const [,contact,vendeur,type,date,provenance] of rendezvous) {
+  for (const [,contact,vendeur,type,date,provenance,lieu] of rendezvous) {
     const etape = String(type ?? '').toLowerCase().replace(/\s+/gu,'');
     const cle = cleRendezVousDynamics_(cleConseillerDynamics_(contact),vendeur,etape,date);
     if (!cle) continue;
-    sources.set(cle,sources.has(cle) ? null : String(provenance ?? '').trim());
+    sources.set(cle,sources.has(cle) ? null : {provenance:String(provenance ?? '').trim(),lieu:String(lieu ?? '').trim()});
   }
   const occurrences = new Map();
   const cles = opportunites.map(row=>[4,5,6].map((col,i)=>{
@@ -190,9 +190,10 @@ function enrichirProvenancesDynamics_(opportunites,rendezvous) {
   }));
   let enrichies = 0;
   for (const [i,row] of opportunites.entries()) {
-    if (row[10]) continue;
-    const valeurs = new Set(cles[i].filter(cle=>occurrences.get(cle)===1).map(cle=>sources.get(cle)).filter(Boolean));
-    if (valeurs.size === 1) {
+    const correspondances = cles[i].filter(cle=>occurrences.get(cle)===1).map(cle=>sources.get(cle)).filter(Boolean);
+    const valeurs = new Set(correspondances.map(source=>source.provenance).filter(Boolean));
+    row[12] = [...new Set(correspondances.map(source=>source.lieu).filter(Boolean))];
+    if (!row[10] && valeurs.size === 1) {
       row[10] = valeurs.values().next().value;
       enrichies++;
     }
