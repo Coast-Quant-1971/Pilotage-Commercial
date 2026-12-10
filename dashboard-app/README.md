@@ -33,3 +33,7 @@ Le projet lit le dossier Drive synchronisé [Exports Dynamics](https://drive.goo
 4. Via **Déployer → Gérer les déploiements**, modifiez le déploiement existant et sélectionnez **Nouvelle version**. Le lien `/exec` existant reste utilisable. Gardez les paramètres d’accès existants. Rechargez la page et comparez la date du lot avec celle de l’onglet **Accueil**.
 
 L’import cible les exports 2026 et la structure actuelle du classeur. Avant d’ouvrir l’exercice 2027, adaptez le millésime et les vues annuelles ensemble. Une exécution en échec laisse le dernier lot publié disponible et les détails de l’erreur se trouvent dans **Exécutions**. Le bouton **Actualiser** du dashboard est prévu pour une évolution ultérieure.
+
+### Décompte RDV par contact
+
+La version avec déduplication lit la colonne **Contact** de l’export RDV et ajoute une clé dérivée du nom au lot publié. Le nom du client n’est pas ajouté au dashboard. Les lignes sans contact gardent leur comptage individuel. Après la mise à jour du fichier `Imports.gs` dans Apps Script, la règle s’applique à partir du prochain lot publié. Pour les doublons dans une même sélection, le dashboard privilégie une opportunité retenue, puis la plus avancée dans le parcours.

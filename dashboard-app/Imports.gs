@@ -126,6 +126,7 @@ function lireExportDynamics_(fichier,type,dateLot) {
     const noms=type==='rdv'?rdv:ventes;
     const indices=noms.map(nom=>nom===null?-1:champ(nom,nom==='Provenance'));
     const statut=type==='rdv'?-1:champ('Date du statut');
+    const contact=type==='rdv'?champ('Contact',true):-1;
     const données=[];
     for (const [i,row] of lignes.slice(1).entries()) {
       if (!row.some(value=>value!=='' && value!=null)) continue;
@@ -136,6 +137,7 @@ function lireExportDynamics_(fichier,type,dateLot) {
         if (!Number.isFinite(valeurs[4]) || [5,6].some(j=>valeurs[j]!==null && valeurs[j]!=='' && !Number.isFinite(valeurs[j]))) {
           throw new Error('Date RDV invalide, ligne '+(i+2));
         }
+        valeurs.push(contact < 0 ? '' : cleConseillerDynamics_(row[contact]));
       } else {
         if (!dateValide(valeurs[brutes?7:6]) || !Number.isFinite(valeurs[9]) ||
             [6,7].some(j=>valeurs[j]!==null && valeurs[j]!=='' && !Number.isFinite(valeurs[j]))) {
