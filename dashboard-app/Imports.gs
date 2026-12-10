@@ -34,7 +34,7 @@ function dateExportDynamics_(texte) {
     stamp: date + 'T' + h + ':' + m + ':' + s, secondes: heures * 3600 + Number(m) * 60 + Number(s)};
 }
 
-function choisirLotDynamics_(fichiers, apres, reprendre = false) {
+function choisirLotDynamics_(fichiers, apres, dernierHorodatage = null) {
   const groupes = new Map();
   for (const fichier of fichiers) {
     const nom = fichier.name;
@@ -42,7 +42,7 @@ function choisirLotDynamics_(fichiers, apres, reprendre = false) {
       : /^Ventes Actées\b/i.test(nom) ? 'actees' : /^CDV\s*&\s*RDV\b/i.test(nom) ? 'rdv'
       : /^Dashboard\s*-\s*Tous les rendez-vous\b/i.test(nom) ? 'rendezvous' : null;
     const date = dateExportDynamics_(nom);
-    if (!type || !date || !date.date.startsWith('2026-') || (date.cle < apres || (date.cle === apres && !reprendre))) continue;
+    if (!type || !date || !date.date.startsWith('2026-') || date.cle < apres) continue;
     if (!groupes.has(date.cle)) groupes.set(date.cle, Object.fromEntries(EXPORTS_DYNAMICS.map(type=>[type,[]])));
     groupes.get(date.cle)[type].push({...date, fichier});
   }
@@ -53,9 +53,11 @@ function choisirLotDynamics_(fichiers, apres, reprendre = false) {
       .sort((a,b) => a.stamp.localeCompare(b.stamp));
     for (let i=suite.length-EXPORTS_DYNAMICS.length;i>=0;i--) {
       const lot=suite.slice(i,i+EXPORTS_DYNAMICS.length);
+      const horodatage = lot.at(-1).stamp;
       if (lot.every((item,j)=>item.type===EXPORTS_DYNAMICS[j]) &&
-          lot.at(-1).secondes-lot[0].secondes<=15*60) {
-        return {cle, date:lot[0].date, fichiers:Object.fromEntries(lot.map(item=>[item.type,item]))};
+          lot.at(-1).secondes-lot[0].secondes<=15*60 &&
+          (cle !== apres || !dernierHorodatage || lot[0].stamp > dernierHorodatage)) {
+        return {cle, horodatage, date:lot[0].date, fichiers:Object.fromEntries(lot.map(item=>[item.type,item]))};
       }
     }
   }
@@ -76,9 +78,9 @@ function traiterLotDynamics_(publier) {
       const f=fs.next();
       fichiers.push({id:f.getId(),name:f.getName()});
     }
-    const lot=choisirLotDynamics_(fichiers,deja,Boolean(actuel && !actuel.lieuxRdvInclus));
+    const lot=choisirLotDynamics_(fichiers,deja,actuel?.horodatage);
     if (!lot) {
-      console.log('Aucun nouveau lot Dynamics complet.');
+      console.log('Aucun nouveau lot Dynamics complet. Dernier publié : '+(actuel?.horodatage ?? deja));
       return {etat:'Aucun nouveau lot complet', dernier:actuel?.cle ?? fiche};
     }
     const tables=Object.fromEntries(EXPORTS_DYNAMICS.map(type=>[type,lireExportDynamics_(lot.fichiers[type].fichier,type,lot.date)]));
@@ -87,8 +89,8 @@ function traiterLotDynamics_(publier) {
     const lotWeb=construireLotWebDynamics_(html,lot,tables);
     verifierOngletsDynamics_(classeur, destinationsDynamics_(tables));
     const volumes=Object.fromEntries(EXPORTS_DYNAMICS.map(type=>[type,tables[type].length]));
-    const resultat={etat:publier?'Publié':'Contrôlé',lot:lot.cle,volumes,provenancesRapprochees:enrichies};
-    if (publier) publierLotDynamics_(classeur,{...lotWeb,volumes,lieuxRdvInclus:true},tables);
+    const resultat={etat:publier?'Publié':'Contrôlé',lot:lot.cle,horodatage:lot.horodatage,volumes,provenancesRapprochees:enrichies};
+    if (publier) publierLotDynamics_(classeur,{...lotWeb,horodatage:lot.horodatage,volumes,lieuxRdvInclus:true},tables);
     console.log(JSON.stringify(resultat));
     return resultat;
   } finally { verrou.releaseLock(); }
