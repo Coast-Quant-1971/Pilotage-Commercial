@@ -48,13 +48,13 @@ function choisirLotDynamics_(fichiers, apres, dernierHorodatage = null) {
   }
   for (const cle of [...groupes.keys()].sort().reverse()) {
     const groupe = groupes.get(cle);
-    // L’ordre sépare les tentatives successives dans un même créneau.
+    // Un lot contient quatre exports consécutifs de types distincts, quel que soit leur ordre.
     const suite = EXPORTS_DYNAMICS.flatMap(type => groupe[type].map(item => ({...item,type})))
       .sort((a,b) => a.stamp.localeCompare(b.stamp));
     for (let i=suite.length-EXPORTS_DYNAMICS.length;i>=0;i--) {
       const lot=suite.slice(i,i+EXPORTS_DYNAMICS.length);
       const horodatage = lot.at(-1).stamp;
-      if (lot.every((item,j)=>item.type===EXPORTS_DYNAMICS[j]) &&
+      if (new Set(lot.map(item=>item.type)).size===EXPORTS_DYNAMICS.length &&
           lot.at(-1).secondes-lot[0].secondes<=15*60 &&
           (cle !== apres || !dernierHorodatage || lot[0].stamp > dernierHorodatage)) {
         return {cle, horodatage, date:lot[0].date, fichiers:Object.fromEntries(lot.map(item=>[item.type,item]))};
