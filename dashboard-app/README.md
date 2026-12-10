@@ -20,3 +20,16 @@ Dans **Objectifs de ventes**, le bouton **Modifier les objectifs** ouvre les qua
 Pour activer l’enregistrement sur le lien existant, mettez à jour `Code.gs` et le manifeste dans le projet qui sert ce lien. Dans **Gérer les déploiements**, modifiez le déploiement existant et sélectionnez une nouvelle version. Conservez **Exécuter en tant que moi** et **Moi uniquement**, puis autorisez l’accès demandé.
 
 La vue **Configuration** permet aussi de créer des comptes et d'affecter les conseillers. **Tous comptes** reste le total global. Les conseillers sont identifiés par la clé dérivée de leur nom dans les exports actuels. Sans affectation explicite, le filtre AC conserve les sélections historiques distinctes pour les ventes et les actes. La table de référence Excel reste une photographie indépendante des rattachements modifiés.
+
+## Imports Dynamics automatiques
+
+Le projet lit le dossier Drive synchronisé [Exports Dynamics](https://drive.google.com/drive/folders/1bYcA-B1YRUpyZmubi274XL3uiEdfPEMn) et alimente la copie de migration. La tâche Windows continue de produire les trois fichiers. Apps Script vérifie toutes les cinq minutes si les trois exports d’un passage sont disponibles. Chaque passage est identifié par la date et l’heure du nom de fichier. Un passage incomplet laisse le lot précédent en place.
+
+### Activation dans le projet qui sert le dashboard
+
+1. Mettez à jour le projet avec `Code.gs`, `Imports.gs` et `appsscript.json` de ce dossier. Dans l’éditeur Apps Script, le module à ajouter s’appelle **Imports**. Affichez le manifeste depuis **Paramètres du projet** si nécessaire. Pour un projet Google Cloud standard, activez également les API Google Drive et Google Sheets dans ce projet Cloud.
+2. Sélectionnez **controlerImportDynamics** et cliquez sur **Exécuter**. Autorisez les accès demandés avec le compte qui possède le déploiement. Dans le **Journal d'exécution**, vérifiez le créneau et les volumes des trois fichiers. Le contrôle ne remplace aucune donnée.
+3. Exécutez **installerImportsDynamics**. Dans **Déclencheurs**, vérifiez qu’une seule ligne appelle **importerDynamicsPlanifie** toutes les cinq minutes. Pour lancer le premier import immédiatement, exécutez **importerDynamicsPlanifie** une fois.
+4. Via **Déployer → Gérer les déploiements**, modifiez le déploiement existant et sélectionnez **Nouvelle version**. Le lien `/exec` existant reste utilisable. Gardez les paramètres d’accès existants. Rechargez la page et comparez la date du lot avec celle de l’onglet **Accueil**.
+
+L’import cible les exports 2026 et la structure actuelle du classeur. Avant d’ouvrir l’exercice 2027, adaptez le millésime et les vues annuelles ensemble. Une exécution en échec laisse le dernier lot publié disponible et les détails de l’erreur se trouvent dans **Exécutions**. Le bouton **Actualiser** du dashboard est prévu pour une évolution ultérieure.

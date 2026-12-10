@@ -6,7 +6,7 @@ function doGet() {
   if (fichier.getMimeType() !== 'text/html') {
     throw new Error('Le fichier de restitution doit être au format HTML.');
   }
-  const html = fichier.getBlob().getDataAsString('UTF-8');
+  const html = appliquerLotDynamics_(fichier.getBlob().getDataAsString('UTF-8'), lireLotDynamics_());
   const bloc = /(<script type="application\/json" id="objective-config">)null(<\/script>)/;
   const config = { ...lireObjectifsEnregistres_(), accountEditor: true };
   const restitution = html.replace(bloc, (_, ouverture, fermeture) =>
