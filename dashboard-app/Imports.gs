@@ -78,7 +78,7 @@ function traiterLotDynamics_(publier) {
       const f=fs.next();
       fichiers.push({id:f.getId(),name:f.getName()});
     }
-    const lot=choisirLotDynamics_(fichiers,deja,actuel?.ventesRattacheesIncluses ? actuel.horodatage : null);
+    const lot=choisirLotDynamics_(fichiers,deja,actuel?.lieuR0SourceInclus ? actuel.horodatage : null);
     if (!lot) {
       console.log('Aucun nouveau lot Dynamics complet. Dernier publié : '+(actuel?.horodatage ?? deja));
       return {etat:'Aucun nouveau lot complet', dernier:actuel?.cle ?? fiche};
@@ -90,7 +90,7 @@ function traiterLotDynamics_(publier) {
     verifierOngletsDynamics_(classeur, destinationsDynamics_(tables));
     const volumes=Object.fromEntries(EXPORTS_DYNAMICS.map(type=>[type,tables[type].length]));
     const resultat={etat:publier?'Publié':'Contrôlé',lot:lot.cle,horodatage:lot.horodatage,volumes,provenancesRapprochees:enrichies};
-    if (publier) publierLotDynamics_(classeur,{...lotWeb,horodatage:lot.horodatage,volumes,lieuxRdvInclus:true,ventesRattacheesIncluses:true},tables);
+    if (publier) publierLotDynamics_(classeur,{...lotWeb,horodatage:lot.horodatage,volumes,lieuxRdvInclus:true,ventesRattacheesIncluses:true,lieuR0SourceInclus:true},tables);
     console.log(JSON.stringify(resultat));
     return resultat;
   } finally { verrou.releaseLock(); }
@@ -141,6 +141,7 @@ function lireExportDynamics_(fichier,type,dateLot) {
     const indices=noms.map(nom=>nom===null?-1:champ(nom,nom==='Provenance'));
     const statut=type==='rdv'?-1:champ('Date du statut');
     const contact=champ('Contact',true);
+    const lieuR0 = type==='rdv' ? champ('Lieu du R0',true) : -1;
     const données=[];
     for (const [i,row] of lignes.slice(1).entries()) {
       if (!row.some(value=>value!=='' && value!=null)) continue;
@@ -151,7 +152,7 @@ function lireExportDynamics_(fichier,type,dateLot) {
         if (!Number.isFinite(valeurs[4]) || [5,6].some(j=>valeurs[j]!==null && valeurs[j]!=='' && !Number.isFinite(valeurs[j]))) {
           throw new Error('Date RDV invalide, ligne '+(i+2));
         }
-        valeurs.push(contact < 0 ? '' : cleConseillerDynamics_(row[contact]));
+        valeurs.push(cleConseillerDynamics_(row[contact]),[],String(row[lieuR0] ?? '').trim());
       } else {
         if (!dateValide(valeurs[brutes?7:6]) || !Number.isFinite(valeurs[9]) ||
             [6,7].some(j=>valeurs[j]!==null && valeurs[j]!=='' && !Number.isFinite(valeurs[j]))) {
@@ -195,7 +196,7 @@ function enrichirProvenancesDynamics_(opportunites,rendezvous) {
     const correspondances = cles[i].filter(cle=>occurrences.get(cle)===1).map(cle=>sources.get(cle)).filter(Boolean);
     const valeurs = new Set(correspondances.map(source=>source.provenance).filter(Boolean));
     row[12] = [...new Set(correspondances.map(source=>source.lieu).filter(Boolean))];
-    row[13] = occurrences.get(cles[i][0])===1 ? (sources.get(cles[i][0])?.lieu ?? '') : '';
+    if (!row[13] && occurrences.get(cles[i][0])===1) row[13] = sources.get(cles[i][0])?.lieu ?? '';
     if (!row[10] && valeurs.size === 1) {
       row[10] = valeurs.values().next().value;
       enrichies++;
