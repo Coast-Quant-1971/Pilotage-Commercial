@@ -78,7 +78,7 @@ function traiterLotDynamics_(publier) {
       const f=fs.next();
       fichiers.push({id:f.getId(),name:f.getName()});
     }
-    const lot=choisirLotDynamics_(fichiers,deja,actuel?.horodatage);
+    const lot=choisirLotDynamics_(fichiers,deja,actuel?.ventesRattacheesIncluses ? actuel.horodatage : null);
     if (!lot) {
       console.log('Aucun nouveau lot Dynamics complet. Dernier publié : '+(actuel?.horodatage ?? deja));
       return {etat:'Aucun nouveau lot complet', dernier:actuel?.cle ?? fiche};
@@ -90,7 +90,7 @@ function traiterLotDynamics_(publier) {
     verifierOngletsDynamics_(classeur, destinationsDynamics_(tables));
     const volumes=Object.fromEntries(EXPORTS_DYNAMICS.map(type=>[type,tables[type].length]));
     const resultat={etat:publier?'Publié':'Contrôlé',lot:lot.cle,horodatage:lot.horodatage,volumes,provenancesRapprochees:enrichies};
-    if (publier) publierLotDynamics_(classeur,{...lotWeb,horodatage:lot.horodatage,volumes,lieuxRdvInclus:true},tables);
+    if (publier) publierLotDynamics_(classeur,{...lotWeb,horodatage:lot.horodatage,volumes,lieuxRdvInclus:true,ventesRattacheesIncluses:true},tables);
     console.log(JSON.stringify(resultat));
     return resultat;
   } finally { verrou.releaseLock(); }
@@ -140,7 +140,7 @@ function lireExportDynamics_(fichier,type,dateLot) {
     const noms=type==='rdv'?rdv:ventes;
     const indices=noms.map(nom=>nom===null?-1:champ(nom,nom==='Provenance'));
     const statut=type==='rdv'?-1:champ('Date du statut');
-    const contact=type==='rdv'?champ('Contact',true):-1;
+    const contact=champ('Contact',true);
     const données=[];
     for (const [i,row] of lignes.slice(1).entries()) {
       if (!row.some(value=>value!=='' && value!=null)) continue;
@@ -157,7 +157,7 @@ function lireExportDynamics_(fichier,type,dateLot) {
             [6,7].some(j=>valeurs[j]!==null && valeurs[j]!=='' && !Number.isFinite(valeurs[j]))) {
           throw new Error('Date ou prix invalide pour '+type+' ligne '+(i+2));
         }
-        valeurs.push(Number.isFinite(row[statut])?row[statut]:null);
+        valeurs.push(Number.isFinite(row[statut])?row[statut]:null,cleConseillerDynamics_(row[contact]));
       }
       données.push(valeurs);
     }
@@ -195,6 +195,7 @@ function enrichirProvenancesDynamics_(opportunites,rendezvous) {
     const correspondances = cles[i].filter(cle=>occurrences.get(cle)===1).map(cle=>sources.get(cle)).filter(Boolean);
     const valeurs = new Set(correspondances.map(source=>source.provenance).filter(Boolean));
     row[12] = [...new Set(correspondances.map(source=>source.lieu).filter(Boolean))];
+    row[13] = occurrences.get(cles[i][0])===1 ? (sources.get(cles[i][0])?.lieu ?? '') : '';
     if (!row[10] && valeurs.size === 1) {
       row[10] = valeurs.values().next().value;
       enrichies++;
@@ -216,9 +217,30 @@ function jsonDashboardDynamics_(html,id) {
   return JSON.parse(match[1]);
 }
 
+function indexOpportunitesVentes_(opportunites) {
+  const index = new Map();
+  for (const row of opportunites) {
+    if (!row[11] || !row[2] || !row[0]) continue;
+    const cle = JSON.stringify([row[11],cleConseillerDynamics_(row[2]),row[0]]);
+    if (!index.has(cle)) index.set(cle,[]);
+    index.get(cle).push(row);
+  }
+  return index;
+}
+
+function rattacherVenteDynamics_(vente,index) {
+  if (!vente[14] || !vente[2] || !vente[0] || !Number.isFinite(vente[7])) return null;
+  const cle = JSON.stringify([vente[14],cleConseillerDynamics_(vente[2]),vente[0]]);
+  const candidates = (index.get(cle) ?? []).filter(row=>Math.floor(row[4])<=Math.floor(vente[7]));
+  if (candidates.length!==1) return null;
+  const agence = candidates[0][1];
+  return {agence, provenance:candidates[0][10] || '', lieu:candidates[0][13] || ''};
+}
+
 function construireLotWebDynamics_(html,lot,tables) {
   const roster=jsonDashboardDynamics_(html,'objective-roster');
   const objective={brutes:[],actees:[]}, suivi={brutes:[],actees:[]};
+  const indexVentes = indexOpportunitesVentes_(tables.rdv);
   const ajouter=nom=>{
     const id=cleConseillerDynamics_(nom);
     if (id && !Object.hasOwn(roster,id)) roster[id]={name:String(nom).trim().replace(/\s+/gu,' '),AC:[]};
@@ -231,9 +253,10 @@ function construireLotWebDynamics_(html,lot,tables) {
       const ac=roster[id]?.AC.includes(type) ?? false;
       const date=r[brutes?7:6];
       const statut=String(r[11] ?? '').trim();
-      objective[type].push([date,r[0],ac,id,...(brutes?[statut,r[9]]:[r[7] || null])]);
+      const rattachement = rattacherVenteDynamics_(r,indexVentes);
+      objective[type].push([date,r[0],ac,id,...(brutes?[statut,r[9]]:[r[7] || null]),rattachement]);
       if (!brutes || !['ACTE','VENTE ANNULEE'].includes(statut)) {
-        suivi[type].push([r[0],r[3],r[5],date,statut||'Non renseigné',r[9],id,ac,...(brutes?[r[13]]:[])]);
+        suivi[type].push([r[0],r[3],r[5],date,statut||'Non renseigné',r[9],id,ac,brutes?r[13]:null,rattachement]);
       }
     }
   }
