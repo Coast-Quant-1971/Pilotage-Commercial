@@ -43,3 +43,11 @@ La version avec déduplication lit la colonne **Contact** de l’export RDV et a
 Le quatrième fichier est **Dashboard - Tous les rendez-vous**. Il enrichit **CDV & RDV** par contact, vendeur, étape et date et heure exactes. Seules les correspondances uniques et sans provenance contradictoire alimentent le filtre. Le fichier complémentaire ne crée aucune opportunité supplémentaire dans le tableau de bord. Le journal indique le nombre de provenances rapprochées.
 
 Dans un projet déjà installé, remplacez seulement le contenu de `Imports.gs`. Le déclencheur existant exécutera la nouvelle version du code enregistré. Exécutez `importerDynamicsPlanifie` pour publier immédiatement. Le dernier créneau peut être repris une fois si sa publication précédente provenait de trois fichiers.
+
+## Lancer les exports depuis le dashboard
+
+1. Sur le PC Windows qui exécute **Exports Dynamics Pichet**, lancez `Installer-Relais-Dynamics.ps1` avec votre compte habituel. Le script enregistre le lien Windows utilisé par le bouton et vérifie que la tâche existe.
+2. Dans Apps Script, mettez à jour `Code.gs`, puis publiez une nouvelle version du déploiement web existant avec les réglages d’accès actuels.
+3. Dans le dashboard, cliquez sur **Lancer les exports**, autorisez l’ouverture du relais dans le navigateur et confirmez dans Windows. Le déclencheur Apps Script existant importe les quatre fichiers après leur synchronisation. Lorsque le lot est publié, le tableau de bord propose **Afficher les données à jour**.
+
+Le PC doit être allumé et le déclencheur Apps Script actif. L’horodatage suivi correspond au nouveau lot publié.

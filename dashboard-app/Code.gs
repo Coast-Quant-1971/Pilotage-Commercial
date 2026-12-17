@@ -6,7 +6,10 @@ function doGet() {
   if (fichier.getMimeType() !== 'text/html') {
     throw new Error('Le fichier de restitution doit être au format HTML.');
   }
-  const html = appliquerLotDynamics_(fichier.getBlob().getDataAsString('UTF-8'), lireLotDynamics_());
+  const lot = lireLotDynamics_();
+  const horodatage = lot?.horodatage ?? '';
+  const html = appliquerLotDynamics_(fichier.getBlob().getDataAsString('UTF-8'), lot)
+    .replace('data-lot-publie=""', () => 'data-lot-publie="' + horodatage + '"');
   const bloc = /(<script type="application\/json" id="objective-config">)null(<\/script>)/;
   const config = { ...lireObjectifsEnregistres_(), accountEditor: true };
   const restitution = html.replace(bloc, (_, ouverture, fermeture) =>
@@ -14,6 +17,10 @@ function doGet() {
   return HtmlService.createHtmlOutput(restitution)
     .setTitle('Pilotage commercial · PINV / PEX')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function lireHorodatageExportDashboard() {
+  return lireLotDynamics_()?.horodatage ?? '';
 }
 
 function lireObjectifsEnregistres_() {
